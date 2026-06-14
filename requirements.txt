@@ -1,0 +1,13 @@
+scikit-learn
+pandas
+numpy
+matplotlib
+seaborn
+transformers
+datasets
+torch
+openpyxl
+accelerate>=1.1.0
+tiktoken
+sentencepiece
+protobuf
