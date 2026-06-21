@@ -3,7 +3,11 @@
   "name": "Facebook Toxic Detector",
   "version": "1.0",
   "permissions": [],
-  "host_permissions": ["*://*.facebook.com/*", "http://127.0.0.1:8000/*"],
+  "host_permissions": [
+    "*://*.facebook.com/*",
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*"
+  ],
   "background": {
     "service_worker": "background.js"
   },

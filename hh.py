@@ -7,19 +7,17 @@ from transformers import AutoTokenizer, AutoModelForSequenceClassification
 import torch
 import torch.nn.functional as F
 from fastapi.middleware.cors import CORSMiddleware
-app = FastAPI()
+app = FastAPI(
+    title="Content Moderation API",
+    version="1.0.0"
+)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
-)
-
-app = FastAPI(
-    title="Content Moderation API",
-    version="1.0.0"
 )
 
 # =========================
@@ -118,14 +116,24 @@ def moderate_content(text):
 
     warnings = []
 
-    if spam_label != "NO-SPAM" and spam_conf > 0.6:
+    # 1. Logic lọc Spam (Giữ nguyên)
+    if spam_label != "NO-SPAM" and spam_conf > 0.8:
         warnings.append({
             "type": "SPAM",
             "label": spam_label,
             "confidence": round(spam_conf, 4)
         })
 
-    if toxic_label != "CLEAN" and toxic_conf > 0.7:
+    # 2. Logic lọc TOXIC (Đã thêm bộ lọc "nhiễu")
+    # Danh sách các nhãn bạn muốn bỏ qua (coi là Sạch)
+    IGNORE_LABELS = ["OFFENSIVE"] 
+    
+    # Kiểm tra: Phải là nhãn xấu VÀ không nằm trong danh sách bỏ qua VÀ vượt ngưỡng tin cậy
+    is_toxic = toxic_label != "CLEAN"
+    is_ignored = toxic_label in IGNORE_LABELS
+    
+    # Chỉ cảnh báo nếu: Là nhãn xấu, không thuộc nhóm "nhiễu", và độ tự tin cao (> 0.9)
+    if is_toxic and not is_ignored and toxic_conf > 0.9:
         warnings.append({
             "type": "TOXIC",
             "label": toxic_label,
@@ -168,7 +176,7 @@ def analyze_content(req: ContentRequest):
             status_code=400,
             detail="Text cannot be empty"
         )
-
+    print(moderate_content(req.text), req.text)
     return moderate_content(req.text)
 
 
