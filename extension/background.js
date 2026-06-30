@@ -11,25 +11,34 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     (async () => {
         let lastError = "Không thể kết nối tới API.";
 
+        // Helpful hint: if you see "Failed to fetch", enable CORS on the backend
+        // (Access-Control-Allow-Origin) or start the local API server.
+
         for (const endpoint of endpoints) {
             try {
                 const res = await fetch(endpoint, {
                     method: "POST",
+                    mode: 'cors',
+                    credentials: 'omit',
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ text: request.text ?? "" }),
                     cache: "no-store"
                 });
 
+                // Try to parse JSON when available
                 const data = await res.json().catch(() => null);
 
                 if (!res.ok) {
                     lastError = data?.detail || `HTTP ${res.status}`;
+                    console.warn(`ToxicGuard: endpoint ${endpoint} returned ${res.status}`);
                     continue;
                 }
 
                 return sendResponse({ ok: true, data });
             } catch (err) {
+                // Provide more diagnostic detail for Failed to fetch errors
                 lastError = err?.message || String(err);
+                console.warn(`ToxicGuard: fetch to ${endpoint} failed:`, lastError);
             }
         }
 

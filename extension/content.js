@@ -1,3 +1,13 @@
+// Thêm CSS dùng chung để ẩn bình luận an toàn
+const customStyle = document.createElement('style');
+customStyle.innerHTML = `
+    div[data-hide-comments="true"] div[role="article"]:not([aria-posinset]) {
+        display: none !important;
+    }
+    div[data-hide-comments="true"] ul {
+        display: none !important;}`;
+document.head.appendChild(customStyle);
+
 // Tạo UI
 const displayContainer = document.createElement('div');
 displayContainer.id = 'fb-scraper-ui';
@@ -11,25 +21,20 @@ Object.assign(displayContainer.style, {
 
 displayContainer.innerHTML = `
     <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #555; padding-bottom: 10px; margin-bottom: 10px;">
-        <h3 style="margin: 0; font-size: 15px; color: #4CAF50;">✅ Data Bảng Tin & Cmt</h3>
+        <h3 style="margin: 0; font-size: 15px; color: #4CAF50;">\u{2705} Data Bảng Tin & Cmt</h3>
         <button id="close-btn" style="background: #E53935; color: white; border: none; border-radius: 4px; cursor: pointer; padding: 5px 10px; font-weight: bold;">Dừng Tool</button>
-    </div>
-    <div style="font-size: 12px; line-height: 1.45; color: #BDBDBD;">
-        Kết quả Sạch/Không sạch được chèn trực tiếp cạnh tên.<br>
-        <i>👉 Luồng dữ liệu đang chạy trong F12!</i>
-    </div>
-`;
+    </div>`;
 document.body.appendChild(displayContainer);
 
 const processedPosts = new WeakSet();
 const pendingPosts = new WeakSet();
+const processedPostsForToggle = new WeakSet(); // Track các post đã gắn nút ẩn cmt
 
-// Hàm chèn chữ - Đã fix để chèn liền kề (inline)
+// Hàm chèn chữ
 function renderInlineResult(targetNode, data, isComment = false) {
     // console.log('ok',data)
     if (!targetNode) return;
 
-    // Kiểm tra xem đã chèn chưa, nếu có rồi thì thôi (tránh chèn 2 lần)
     if (targetNode.nextElementSibling && targetNode.nextElementSibling.classList.contains('my-result-label')) {
         return;
     }
@@ -46,51 +51,116 @@ function renderInlineResult(targetNode, data, isComment = false) {
         resultSpan.textContent = ' Sạch';
         resultSpan.style.color = '#4CAF50';
     } else {
-        resultSpan.textContent = ` Không sạch`;
+        resultSpan.textContent = ` Không sạch (${data.verdict || 'Không xác định'})`;
         resultSpan.style.color = '#FF5252';
     }
 
-    // Chèn liền kề sau thẻ tên
     targetNode.insertAdjacentElement('afterend', resultSpan);
 }
 
 // Xử lý chung gọi API
 function processItem(element, type, authorName, contentText, targetNode) {
-    // Đề phòng truyền biến rỗng sinh lỗi ReferenceError
     if (!authorName || !contentText) return;
 
     pendingPosts.add(element);
-    console.log(`\n${type === 'BÀI VIẾT' ? '🔍' : '💬'} [PHÁT HIỆN ${type} MỚI]`);
-    console.log(`👤 Tác giả: ${authorName}`);
-    console.log(`📝 Nội dung: ${contentText.substring(0, 100)}${contentText.length > 100 ? '...' : ''}`);
+    console.log(`\n${type === 'BÀI VIẾT' ? '\u{1F50D}' : '\u{1F4AC}'} [PHÁT HIỆN ${type} MỚI]`);
+    console.log(`\u{1F464} Tác giả: ${authorName}`);
+    console.log(`\u{1F4DD} Nội dung: ${contentText.substring(0, 100)}${contentText.length > 100 ? '...' : ''}`);
 
-    // Gửi qua background.js để né lỗi CORS
     chrome.runtime.sendMessage(
-    { action: 'analyze', text: contentText },
-    response => {
-        pendingPosts.delete(element);
+        { action: 'analyze', text: contentText },
+        response => {
+            pendingPosts.delete(element);
 
-        if (chrome.runtime.lastError || !response || !response.ok) {
+            if (chrome.runtime.lastError || !response || !response.data) {
+                processedPosts.add(element);
+                return;
+            }
+
+            const apiData = response.data;
+            const isSafe = (apiData && (apiData.safe === true || apiData.verdict === "SAFE"));
+            const verdictText = isSafe ? "\u{2705} SẠCH" : `\u{26A0}\u{FE0F} KHÔNG SẠCH (${(apiData && apiData.verdict) || 'Không xác định'})`;
+
+            console.log(`\u{1F4CA} Đánh giá: ${verdictText}`);
+            console.log(`-------------------------------------------------`);
+
+            renderInlineResult(targetNode, apiData, type === 'BÌNH LUẬN');
+
+            // Nếu không sạch, thêm nút ẩn chỉ cho bài viết/bình luận này
+            if (!isSafe && !processedPostsForToggle.has(element)) {
+                processedPostsForToggle.add(element);
+
+                const hideBtn = document.createElement('div');
+
+                if (type === 'BÀI VIẾT') {
+                    hideBtn.innerHTML = 'Ẩn bình luận';
+                    Object.assign(hideBtn.style, {
+                        backgroundColor: '#E53935',
+                        color: '#ffffff',
+                        padding: '8px 12px',
+                        margin: '10px 16px 16px 16px',
+                        borderRadius: '6px',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                        textAlign: 'center',
+                        fontSize: '14px',
+                        userSelect: 'none',
+                        boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)'
+                    });
+
+                    hideBtn.onmouseover = () => { if(element.getAttribute('data-hide-comments') !== 'true') hideBtn.style.opacity = '0.9'; };
+                    hideBtn.onmouseout = () => { if(element.getAttribute('data-hide-comments') !== 'true') hideBtn.style.opacity = '1'; };
+
+                    hideBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        const isHidden = element.getAttribute('data-hide-comments') === 'true';
+                        if (isHidden) {
+                            element.setAttribute('data-hide-comments', 'false');
+                            hideBtn.innerHTML = 'Ẩn bình luận';
+                            hideBtn.style.backgroundColor = '#E53935';
+                        } else {
+                            element.setAttribute('data-hide-comments', 'true');
+                            hideBtn.innerHTML = 'Hiện bình luận';
+                            hideBtn.style.backgroundColor = '#65676B';
+                        }
+                    };
+
+                    element.appendChild(hideBtn);
+                } else {
+                    // For comments: add a small toggle that hides the single comment element
+                    hideBtn.innerHTML = 'Ẩn bình luận này';
+                    Object.assign(hideBtn.style, {
+                        backgroundColor: '#E53935',
+                        color: '#fff',
+                        padding: '4px 8px',
+                        margin: '6px 0 0 0',
+                        borderRadius: '4px',
+                        fontSize: '12px',
+                        cursor: 'pointer',
+                        display: 'inline-block'
+                    });
+
+                    hideBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        const isHidden = element.getAttribute('data-hidden') === 'true';
+                        if (isHidden) {
+                            element.setAttribute('data-hidden', 'false');
+                            element.style.display = '';
+                            hideBtn.innerHTML = 'Ẩn bình luận này';
+                        } else {
+                            element.setAttribute('data-hidden', 'true');
+                            element.style.display = 'none';
+                            hideBtn.innerHTML = 'Hiện bình luận này';
+                        }
+                    };
+
+                    element.appendChild(hideBtn);
+                }
+            }
+
             processedPosts.add(element);
-            return;
         }
-
-        // Lấy đúng object chứa dữ liệu từ background trả về
-        const apiData = response.data;
-
-        // Dựa vào cấu trúc JSON của bạn, ta check thẳng biến verdict hoặc safe
-        const isSafe = (apiData.safe === true) || (apiData.verdict === "SAFE");
-
-        // Gán chữ hiển thị
-        const verdictText = isSafe ? "✅ SẠCH" : `⚠️ KHÔNG SẠCH`;
-        
-        console.log(`📊 Đánh giá: ${verdictText}`);
-        console.log(`-------------------------------------------------`);
-
-        renderInlineResult(targetNode, apiData, type === 'BÌNH LUẬN');
-        processedPosts.add(element);
-    }
-);
+    );
 }
 
 // Hàm quét
@@ -119,7 +189,6 @@ function scanFacebookFeed() {
     comments.forEach(comment => {
         if (processedPosts.has(comment) || pendingPosts.has(comment)) return;
 
-        // Bắt đích danh thẻ inline (span) chứa chữ tên tác giả để chèn nối đuôi
         const authorNodes = comment.querySelectorAll('span[dir="auto"], a[role="link"]');
         let authorName = '';
         let targetNodeForName = null;
@@ -127,10 +196,9 @@ function scanFacebookFeed() {
         for (let node of authorNodes) {
             let text = node.innerText.trim();
             if (text && text.length > 1 && !['Thích', 'Phản hồi', 'Chia sẻ'].includes(text)) {
-                // Kiểm tra xem thẻ này có thực sự là chữ thuần không (tránh thẻ cha to đùng)
                 if (node.children.length === 0 || (node.children.length === 1 && node.children[0].tagName === 'SPAN')) {
                     authorName = text;
-                    targetNodeForName = node; // Nhắm đúng thẻ bé nhất chứa tên
+                    targetNodeForName = node; 
                     break;
                 }
             }
@@ -138,7 +206,6 @@ function scanFacebookFeed() {
 
         if (!authorName) return;
 
-        // Bắt nội dung
         const textNodes = comment.querySelectorAll('div[dir="auto"]');
         let contentText = '';
         
@@ -160,7 +227,12 @@ function scanFacebookFeed() {
 
 const scannerInterval = setInterval(scanFacebookFeed, 1500);
 
-document.getElementById('close-btn').addEventListener('click', () => {
-    clearInterval(scannerInterval);
-    displayContainer.remove();
-});
+const closeBtn = document.getElementById('close-btn');
+if (closeBtn) {
+    closeBtn.addEventListener('click', () => {
+        clearInterval(scannerInterval);
+        if (displayContainer && typeof displayContainer.remove === 'function') {
+            displayContainer.remove();
+        }
+    });
+}

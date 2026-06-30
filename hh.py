@@ -114,47 +114,64 @@ def moderate_content(text):
     spam_label, spam_conf = predict_spam(text)
     toxic_label, toxic_conf = predict_toxic(text)
 
+    # warnings = []
+
+    # # 1. Logic lọc Spam (Giữ nguyên)
+    # if spam_label != "NO-SPAM" and spam_conf > 0.6:
+    #     warnings.append({
+    #         "type": "SPAM",
+    #         "label": spam_label,
+    #         "confidence": round(spam_conf, 4)
+    #     })
+
+    # # 2. Logic lọc TOXIC (Đã thêm bộ lọc "nhiễu")
+    # # Danh sách các nhãn bạn muốn bỏ qua (coi là Sạch)
+    # IGNORE_LABELS = ["OFFENSIVE"] 
+    
+    # # Kiểm tra: Phải là nhãn xấu VÀ không nằm trong danh sách bỏ qua VÀ vượt ngưỡng tin cậy
+
+    # is_toxic = toxic_label != "CLEAN"
+    # is_ignored = toxic_label in IGNORE_LABELS
+    
+    # # Chỉ cảnh báo nếu: Là nhãn xấu, không thuộc nhóm "nhiễu", và độ tự tin cao (> 0.9)
+    # if is_toxic and not is_ignored and toxic_conf > 0.7:
+    #     warnings.append({
+    #         "type": "TOXIC",
+    #         "label": toxic_label,
+    #         "confidence": round(toxic_conf, 4)
+    #     })
+
+    # safe = len(warnings) == 0
+
+    # return {
+    #     "text": text,
+    #     "spam": {
+    #         "label": spam_label,
+    #         "confidence": round(spam_conf, 4)
+    #     },
+    #     "toxic": {
+    #         "label": toxic_label,
+    #         "confidence": round(toxic_conf, 4)
+    #     },
+    #     "warnings": warnings,
+    #     "safe": safe,
+        # "verdict": "SAFE" if safe else "WARNING/REVIEW"
+    # }
     warnings = []
-
-    # 1. Logic lọc Spam (Giữ nguyên)
-    if spam_label != "NO-SPAM" and spam_conf > 0.8:
-        warnings.append({
-            "type": "SPAM",
-            "label": spam_label,
-            "confidence": round(spam_conf, 4)
-        })
-
-    # 2. Logic lọc TOXIC (Đã thêm bộ lọc "nhiễu")
-    # Danh sách các nhãn bạn muốn bỏ qua (coi là Sạch)
-    IGNORE_LABELS = ["OFFENSIVE"] 
+    if spam_label != "NO-SPAM" and spam_conf > 0.6:
+        warnings.append(f"Spam: {spam_label} (độ tin cậy {spam_conf:.2%})")
+    if toxic_label != "CLEAN" and toxic_conf > 0.7:
+        warnings.append(f"Toxic: {toxic_label} (độ tin cậy {toxic_conf:.2%})")
     
-    # Kiểm tra: Phải là nhãn xấu VÀ không nằm trong danh sách bỏ qua VÀ vượt ngưỡng tin cậy
-    is_toxic = toxic_label != "CLEAN"
-    is_ignored = toxic_label in IGNORE_LABELS
-    
-    # Chỉ cảnh báo nếu: Là nhãn xấu, không thuộc nhóm "nhiễu", và độ tự tin cao (> 0.9)
-    if is_toxic and not is_ignored and toxic_conf > 0.9:
-        warnings.append({
-            "type": "TOXIC",
-            "label": toxic_label,
-            "confidence": round(toxic_conf, 4)
-        })
-
-    safe = len(warnings) == 0
-
+    is_safe = len(warnings) == 0
+    verdict = "SAFE" if is_safe else "WARNING/REVIEW"
     return {
         "text": text,
-        "spam": {
-            "label": spam_label,
-            "confidence": round(spam_conf, 4)
-        },
-        "toxic": {
-            "label": toxic_label,
-            "confidence": round(toxic_conf, 4)
-        },
+        "spam": (spam_label, spam_conf),
+        "toxic": (toxic_label, toxic_conf),
         "warnings": warnings,
-        "safe": safe,
-        "verdict": "SAFE" if safe else "WARNING/REVIEW"
+        "safe": is_safe,
+        "verdict": verdict
     }
 
 
